@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Farmacia Las Boticarias — Stock, FEFO y Cadena de Frío</title>
+  <!-- Librerías ligeras CDN para lectura de PDF de droguería, Excel SIFACO, gráficos Six Sigma y escáner cámara -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f766e;
+      --primary-dark: #115e59;
+      --primary-light: #ccfbf1;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warning: #d97706;
+      --warning-bg: #fffbeb;
+      --success: #16a34a;
+      --success-bg: #f0fdf4;
+      --info: #0284c7;
+      --info-bg: #f0f9ff;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    #loader {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      display: none; align-items: center; justify-content: center; z-index: 9999;
+      backdrop-filter: blur(2px);
+    }
+    .spinner-box {
+      background: var(--card); padding: 24px 32px; border-radius: var(--radius);
+      text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .spinner {
+      width: 38px; height: 38px; border: 4px solid var(--primary-light);
+      border-top-color: var(--primary); border-radius: 50%;
+      animation: spin 0.8s linear infinite; margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #toastContainer {
+      position: fixed; top: 16px; right: 16px; z-index: 10000;
+      display: flex; flex-direction: column; gap: 10px; max-width: 360px;
+    }
+    .toast {
+      padding: 14px 18px; border-radius: 10px; color: #fff; font-weight: 500;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.18); animation: slideIn 0.25s ease;
+    }
+    .toast.ok { background: var(--success); }
+    .toast.err { background: var(--danger); }
+    .toast.warn { background: var(--warning); }
+    @keyframes slideIn { from { transform: translateX(30px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    #loginView {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+    }
+    .login-card {
+      background: var(--card); width: 100%; max-width: 400px; padding: 32px;
+      border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.25);
+    }
+    .login-card h1 { font-size: 1.4rem; color: var(--primary-dark); margin-bottom: 4px; }
+    .login-card p { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+
+    #appView { display: none; min-height: 100vh; }
+    header.topbar {
+      background: var(--primary); color: #fff; padding: 12px 20px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+    }
+    .brand { font-weight: 700; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+    .user-chip {
+      display: flex; align-items: center; gap: 8px; font-size: 0.85rem;
+      background: rgba(255,255,255,0.15); padding: 6px 12px; border-radius: 999px;
+    }
+
+    nav.tabs {
+      background: var(--card); border-bottom: 1px solid var(--border);
+      display: flex; overflow-x: auto; padding: 0 12px; gap: 4px;
+    }
+    nav.tabs button {
+      background: none; border: none; padding: 14px 16px; font-size: 0.92rem;
+      font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap;
+      border-bottom: 3px solid transparent; transition: 0.2s;
+    }
+    nav.tabs button:hover { color: var(--primary); }
+    nav.tabs button.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    main.container { max-width: 1280px; margin: 0 auto; padding: 20px 16px 60px; }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card h2 { font-size: 1.1rem; margin-bottom: 12px; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .kpi-title { font-size: 0.82rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+    .kpi-value { font-size: 1.8rem; font-weight: 800; margin: 6px 0; }
+    .kpi-sub { font-size: 0.85rem; color: var(--muted); }
+
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 5px; color: var(--text); }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.95rem; background: #fff; color: var(--text);
+    }
+    input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary-light); border-color: var(--primary); }
+    .row-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 16px; border-radius: 8px; border: none; font-weight: 600;
+      font-size: 0.92rem; cursor: pointer; transition: 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 0.82rem; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { background: #f8fafc; font-weight: 700; color: var(--muted); white-space: nowrap; }
+    tr:hover td { background: #f8fafc; }
+
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 700; white-space: nowrap;
+    }
+    .badge-ok { background: var(--success-bg); color: var(--success); }
+    .badge-warn { background: var(--warning-bg); color: var(--warning); }
+    .badge-err { background: var(--danger-bg); color: var(--danger); }
+    .badge-info { background: var(--info-bg); color: var(--info); }
+
+    .alert-box {
+      padding: 14px 16px; border-radius: 10px; margin-bottom: 16px; border-left: 5px solid;
+    }
+    .alert-err { background: var(--danger-bg); border-color: var(--danger); color: #7f1d1d; }
+    .alert-warn { background: var(--warning-bg); border-color: var(--warning); color: #78350f; }
+    .alert-ok { background: var(--success-bg); border-color: var(--success); color: #14532d; }
+    .alert-info { background: var(--info-bg); border-color: var(--info); color: #0c4a6e; }
+
+    dialog {
+      border: none; border-radius: 14px; padding: 0; max-width: 540px; width: 92%;
+      box-shadow: 0 25px 50px rgba(0,0,0,0.3); margin: auto;
+    }
+    dialog::backdrop { background: rgba(15, 23, 42, 0.55); }
+    .dlg-head { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .dlg-body { padding: 20px; max-height: 75vh; overflow-y: auto; }
+    .dlg-foot { padding: 14px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; }
+
+    #readerCamara { width: 100%; max-width: 380px; margin: 10px auto; border-radius: 10px; overflow: hidden; }
+    @media print {
+      header.topbar, nav.tabs, .no-print { display: none !important; }
+      .card { box-shadow: none; border: 1px solid #ccc; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="loader">
+    <div class="spinner-box">
+      <div class="spinner"></div>
+      <div id="loaderMsg">Procesando solicitud...</div>
+    </div>
+  </div>
+
+  <div id="toastContainer"></div>
+
+  <!-- VISTA LOGIN -->
+  <div id="loginView">
+    <div class="login-card">
+      <h1>Farmacia Las Boticarias</h1>
+      <p>Control de Stock FEFO, Trazabilidad y Cadena de Frío</p>
+      <form id="formLogin">
+        <div class="form-group">
+          <label for="loginUser">Usuario</label>
+          <input type="text" id="loginUser" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPass">Contraseña</label>
+          <input type="password" id="loginPass" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar al Sistema</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- VISTA PRINCIPAL -->
+  <div id="appView">
+    <header class="topbar">
+      <div class="brand">💊 Farmacia Las Boticarias · Gestión FEFO & Frío</div>
+      <div class="user-chip">
+        <span id="lblUsuarioInfo"></span>
+        <button class="btn btn-secondary btn-sm" onclick="abrirModalPass()">Clave</button>
+        <button class="btn btn-danger btn-sm" onclick="salir()">Salir</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="navTabs">
+      <button class="active" data-tab="tabDashboard">Tablero</button>
+      <button data-tab="tabCatalogo">Catálogo y Ubicaciones</button>
+      <button data-tab="tabIngresos">Ingresos (GS1 / PDF)</button>
+      <button data-tab="tabEgresos">Egresos (SIFACO / Bajas)</button>
+      <button data-tab="tabVencimientos">Vencimientos & Cuarentena</button>
+      <button data-tab="tabFrio">Cadena de Frío (Six Sigma)</button>
+      <button data-tab="tabReposicion">Reposición Droguería</button>
+      <button data-tab="tabAuditoria" id="btnTabAuditoria">Auditoría y Usuarios</button>
+    </nav>
+
+    <main class="container">
+      <!-- 1. TABLERO -->
+      <section id="tabDashboard" class="section active">
+        <div id="bannerAlertasCriticas"></div>
+        <div class="grid-4" id="kpiContainer"></div>
+        <div class="grid-2">
+          <div class="card">
+            <h2>🌡️ Últimas lecturas de Heladera (2–8 °C)</h2>
+            <div class="table-wrap" id="dashFrioResumen"></div>
+          </div>
+          <div class="card">
+            <h2>⏳ Próximos a vencer (≤ 90 días) — Retiro Ordenado</h2>
+            <div class="table-wrap" id="dashVencResumen"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. CATÁLOGO Y UBICACIONES -->
+      <section id="tabCatalogo" class="section">
+        <div class="card">
+          <h2>
+            <span>Vademécum Interno y Ubicación Física</span>
+            <button class="btn btn-primary btn-sm" id="btnNuevoProducto" onclick="abrirModalProducto()">+ Nueva Especialidad</button>
+          </h2>
+          <div class="row-form" style="margin-bottom:14px;">
+            <input type="text" id="filtroCatalogo" placeholder="Buscar por nombre, monodroga, laboratorio o código..." oninput="renderCatalogo()" />
+            <select id="filtroCondicion" onchange="renderCatalogo()">
+              <option value="">Todas las ubicaciones</option>
+              <option value="AMBIENTE">Estantería General (Ambiente)</option>
+              <option value="CADENA_FRIO">Heladera (Cadena de Frío 2–8 °C)</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ubicación Física Exacta</th>
+                  <th>Especialidad / Presentación</th>
+                  <th>Monodroga</th>
+                  <th>Códigos (GTIN / SIFACO)</th>
+                  <th>Stock Útil</th>
+                  <th>Mín / Ópt</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyCatalogo"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. INGRESOS -->
+      <section id="tabIngresos" class="section">
+        <div class="grid-2">
+          <div class="card">
+            <h2>1. Documentación de Droguería (PDF o Remito Papel)</h2>
+            <div class="form-group">
+              <label>Número de Remito / Factura *</label>
+              <input type="text" id="ingComprobante" placeholder="Ej: R-0004-00124589" />
+            </div>
+            <div class="form-group">
+              <label>Cargar PDF descargado de la web de la droguería (opcional para conciliación)</label>
+              <input type="file" id="ingPdfFile" accept="application/pdf" onchange="procesarPdfDrogueria(event)" />
+              <small style="color:var(--muted);">Si no cargás PDF, operás en Modo Remito Papel con validación visual al final.</small>
+            </div>
+            <div id="boxConciliacionPdf" style="display:none; margin-top:12px;">
+              <div class="alert-box alert-info" id="resumenPdfExtraido"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>2. Escaneo Rápido (GS1 / DataMatrix / EAN-13)</h2>
+            <div class="form-group">
+              <label>Lectura óptica (pistola USB/Bluetooth) o código manual</label>
+              <div style="display:flex; gap:8px;">
+                <input type="text" id="inputEscaneo" placeholder="Escaneá GS1 DataMatrix o EAN-13..." onkeydown="if(event.key==='Enter'){event.preventDefault();procesarCodigoEscaneado();}" />
+                <button class="btn btn-secondary" type="button" onclick="toggleCamara()">📷 Cámara</button>
+              </div>
+            </div>
+            <div id="readerCamara" style="display:none;"></div>
+
+            <div class="row-form">
+              <div class="form-group">
+                <label>Producto seleccionado</label>
+                <select id="ingSelectProducto"></select>
+              </div>
+              <div class="form-group">
+                <label>Lote *</label>
+                <input type="text" id="ingLote" placeholder="Ej: L2026A" />
+              </div>
+              <div class="form-group">
+                <label>Vencimiento (MM/AAAA o DD/MM/AAAA) *</label>
+                <input type="text" id="ingVencimiento" placeholder="Ej: 08/2028" />
+              </div>
+              <div class="form-group">
+                <label>Cantidad *</label>
+                <input type="number" id="ingCantidad" value="1" min="1" />
+              </div>
+            </div>
+            <button class="btn btn-primary" type="button" onclick="agregarItemIngreso()">+ Agregar al Remito</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Ítems Escaneados en este Ingreso</span>
+            <button class="btn btn-primary" onclick="confirmarIngreso()">Confirmar Ingreso y Generar Guía de Estibaje</button>
+          </h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Lote</th>
+                  <th>Vencimiento</th>
+                  <th>Cantidad</th>
+                  <th>Ubicación Destino</th>
+                  <th>Quitar</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyIngresoItems"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="cardGuiaEstibaje" style="display:none; border: 2px solid var(--primary);">
+          <h2>
+            <span>📦 Guía de Estibaje (Put-Away) Ordenada</span>
+            <button class="btn btn-secondary btn-sm no-print" onclick="window.print()">Imprimir Guía</button>
+          </h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ubicación Física Exacta</th>
+                  <th>Especialidad</th>
+                  <th>Lote / Vto.</th>
+                  <th>Cantidad a Guardar</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyGuiaEstibaje"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. EGRESOS -->
+      <section id="tabEgresos" class="section">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Importar Egresos desde SIFACO (CSV o Excel .xlsx)</h2>
+            <div class="form-group">
+              <label>Seleccionar archivo exportado de SIFACO</label>
+              <input type="file" id="fileSifaco" accept=".csv,.xlsx,.xls" onchange="leerArchivoSifaco(event)" />
+            </div>
+            <div id="mapeoSifacoBox" style="display:none;">
+              <div class="row-form">
+                <div class="form-group">
+                  <label>Columna Código SIFACO / EAN</label>
+                  <select id="mapColCodigo"></select>
+                </div>
+                <div class="form-group">
+                  <label>Columna Descripción</label>
+                  <select id="mapColDesc"></select>
+                </div>
+                <div class="form-group">
+                  <label>Columna Cantidad</label>
+                  <select id="mapColCant"></select>
+                </div>
+                <div class="form-group">
+                  <label>Columna Comprobante (opc.)</label>
+                  <select id="mapColComp"></select>
+                </div>
+              </div>
+              <button class="btn btn-primary" onclick="confirmarImportacionSifaco()">Ejecutar Descuento Automático FEFO</button>
+            </div>
+            <div id="resultadoSifacoBox" style="margin-top:14px;"></div>
+          </div>
+
+          <div class="card">
+            <h2>Egreso Manual Excepcional (Rotura / Devolución / Consumo)</h2>
+            <div class="form-group">
+              <label>Lote activo disponible</label>
+              <select id="bajaSelectLote"></select>
+            </div>
+            <div class="row-form">
+              <div class="form-group">
+                <label>Tipo de baja *</label>
+                <select id="bajaTipo">
+                  <option value="ROTURA">Rotura / Deterioro</option>
+                  <option value="DEVOLUCION_DROGUERIA">Devolución a Droguería</option>
+                  <option value="CONSUMO_INTERNO">Consumo Interno</option>
+                  <option value="DESTRUCCION_VENCIMIENTO">Destrucción por Vencimiento</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Cantidad *</label>
+                <input type="number" id="bajaCantidad" min="1" value="1" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Motivo / Observación obligatoria *</label>
+              <input type="text" id="bajaMotivo" placeholder="Detallá el motivo de la baja..." />
+            </div>
+            <button class="btn btn-warning" onclick="confirmarBajaManual()">Registrar Baja Manual Auditada</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. VENCIMIENTOS Y CUARENTENA -->
+      <section id="tabVencimientos" class="section">
+        <div class="card">
+          <h2>
+            <span>Hoja de Ruta de Retiro por Vencimiento (≤ 90 días) — Ordenada por Estante</span>
+            <button class="btn btn-secondary btn-sm no-print" onclick="window.print()">Imprimir Hoja de Retiro</button>
+          </h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ubicación Física</th>
+                  <th>Especialidad</th>
+                  <th>Lote</th>
+                  <th>Vencimiento (Días)</th>
+                  <th>Stock</th>
+                  <th>Estado / Acción</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyVencimientos90"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Lotes en Cuarentena (Bloqueados para Dispensa)</span>
+            <button class="btn btn-primary btn-sm" id="btnResolverCuarentenaDT" style="display:none;" onclick="abrirModalCuarentenaDT()">Dictamen Técnico DT (Liberar / Baja)</button>
+          </h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sel.</th>
+                  <th>Especialidad</th>
+                  <th>Lote</th>
+                  <th>Vencimiento</th>
+                  <th>Cantidad</th>
+                  <th>Motivo de Cuarentena</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyCuarentena"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. CADENA DE FRÍO SIX SIGMA -->
+      <section id="tabFrio" class="section">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Registro Digital de Termohigrómetro (Heladera 2–8 °C)</h2>
+            <div class="row-form">
+              <div class="form-group">
+                <label>Turno *</label>
+                <select id="frioTurno">
+                  <option value="MAÑANA">Mañana</option>
+                  <option value="TARDE">Tarde</option>
+                  <option value="NOCHE">Noche</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Temp. Actual (°C) *</label>
+                <input type="number" step="0.1" id="frioActual" placeholder="Ej: 4.8" />
+              </div>
+              <div class="form-group">
+                <label>Temp. Mínima (°C) *</label>
+                <input type="number" step="0.1" id="frioMin" placeholder="Ej: 4.1" />
+              </div>
+              <div class="form-group">
+                <label>Temp. Máxima (°C) *</label>
+                <input type="number" step="0.1" id="frioMax" placeholder="Ej: 5.4" />
+              </div>
+              <div class="form-group">
+                <label>Humedad Relativa (%) *</label>
+                <input type="number" step="1" id="frioHum" placeholder="Ej: 52" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Observaciones</label>
+              <input type="text" id="frioObs" placeholder="Sin novedades / Apertura prolongada por recepción..." />
+            </div>
+            <button class="btn btn-primary" onclick="guardarLecturaFrio()">Registrar Lectura Térmica</button>
+          </div>
+
+          <div class="card">
+            <h2>
+              <span>Perfil Térmico Mensual & Capacidad Six Sigma</span>
+              <button class="btn btn-secondary btn-sm no-print" onclick="window.print()">Exportar Informe PDF</button>
+            </h2>
+            <div id="kpiSpcBox"></div>
+            <div style="height:260px; margin-top:10px;">
+              <canvas id="chartSpc"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Historial de Registros de Temperatura y Humedad</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha / Hora</th>
+                  <th>Turno</th>
+                  <th>Actual</th>
+                  <th>Mín / Máx</th>
+                  <th>Humedad</th>
+                  <th>Estado Normativo</th>
+                  <th>Alertas Estadísticas SPC</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyTemperaturas"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. REPOSICIÓN DROGUERÍA -->
+      <section id="tabReposicion" class="section">
+        <div class="card">
+          <h2>
+            <span>Lista Sugerida de Pedido a Droguería</span>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-sm" onclick="copiarPedidoPortapapeles()">📋 Copiar Códigos y Cantidades</button>
+              <button class="btn btn-secondary btn-sm" onclick="exportarPedidoCsv()">⬇️ Exportar CSV</button>
+              <button class="btn btn-primary btn-sm" onclick="marcarPedidoEnviado()">Marcar Pedido como ENVIADO</button>
+            </div>
+          </h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pedir</th>
+                  <th>GTIN / Cód. Interno</th>
+                  <th>Especialidad</th>
+                  <th>Stock Útil / Mín / Ópt</th>
+                  <th>Motivo</th>
+                  <th>Cant. a Pedir</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyReposicion"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. AUDITORÍA Y USUARIOS -->
+      <section id="tabAuditoria" class="section">
+        <div class="card" id="cardUsuariosAdmin" style="display:none;">
+          <h2>
+            <span>Gestión de Usuarios y Roles</span>
+            <button class="btn btn-primary btn-sm" onclick="abrirModalUsuario()">+ Nuevo Usuario</button>
+          </h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Usuario</th>
+                  <th>Nombre</th>
+                  <th>Rol</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyUsuarios"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="cardRevisionesDT" style="display:none;">
+          <h2>Acciones del Responsable de Depósito Pendientes de Revisión (DT)</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha/Hora</th>
+                  <th>Módulo</th>
+                  <th>Acción</th>
+                  <th>Detalle</th>
+                  <th>Confirmar</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyRevisionesDT"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Log Inmutable de Auditoría</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha/Hora</th>
+                  <th>Usuario (Rol)</th>
+                  <th>Módulo</th>
+                  <th>Acción</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyAuditoria"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- DIALOGOS MODALES -->
+  <dialog id="dlgProducto">
+    <div class="dlg-head">
+      <strong id="dlgProdTitulo">Especialidad Medicinal</strong>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('dlgProducto').close()">✕</button>
+    </div>
+    <div class="dlg-body">
+      <input type="hidden" id="prodId" />
+      <div class="row-form">
+        <div class="form-group"><label>Nombre Comercial *</label><input type="text" id="prodNombre" /></div>
+        <div class="form-group"><label>Monodroga / Principio Activo</label><input type="text" id="prodMonodroga" /></div>
+      </div>
+      <div class="row-form">
+        <div class="form-group"><label>Laboratorio *</label><input type="text" id="prodLab" /></div>
+        <div class="form-group"><label>Forma Farmacéutica</label><input type="text" id="prodForma" placeholder="Comprimidos, Jarabe..." /></div>
+        <div class="form-group"><label>Presentación *</label><input type="text" id="prodPres" placeholder="x 30 comp." /></div>
+      </div>
+      <div class="row-form">
+        <div class="form-group"><label>Código Interno</label><input type="text" id="prodCodInt" /></div>
+        <div class="form-group"><label>GTIN / EAN-13</label><input type="text" id="prodGtin" /></div>
+        <div class="form-group"><label>Código SIFACO</label><input type="text" id="prodSifaco" /></div>
+      </div>
+      <div class="row-form">
+        <div class="form-group">
+          <label>Almacenamiento *</label>
+          <select id="prodCondicion" onchange="document.getElementById('grpEstante').style.display = this.value==='CADENA_FRIO'?'block':'none';">
+            <option value="AMBIENTE">Estantería General (Ambiente)</option>
+            <option value="CADENA_FRIO">Heladera (2–8 °C)</option>
+          </select>
+        </div>
+        <div class="form-group" id="grpEstante" style="display:none;">
+          <label>Estante Heladera (1 a 3)</label>
+          <select id="prodEstante">
+            <option value="1">Estante 1 (Superior)</option>
+            <option value="2">Estante 2 (Medio)</option>
+            <option value="3">Estante 3 (Inferior)</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Stock Mínimo</label><input type="number" id="prodMin" value="5" min="0" /></div>
+        <div class="form-group"><label>Stock Óptimo</label><input type="number" id="prodOpt" value="15" min="0" /></div>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-secondary" onclick="document.getElementById('dlgProducto').close()">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarProductoForm()">Guardar</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgCuarentenaDT">
+    <div class="dlg-head">
+      <strong>Dictamen Técnico Exclusivo — Director Técnico</strong>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('dlgCuarentenaDT').close()">✕</button>
+    </div>
+    <div class="dlg-body">
+      <p style="margin-bottom:12px; font-size:0.9rem;">Lotes seleccionados: <strong id="lblCantLotesCuarentena">0</strong></p>
+      <div class="form-group">
+        <label>Resolución Técnica *</label>
+        <select id="dtDecision">
+          <option value="LIBERAR">Liberar a Stock Activo (Estabilidad verificada)</option>
+          <option value="BAJA_DEFINITIVA">Confirmar Baja Definitiva / Destrucción</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Dictamen Técnico Documentado *</label>
+        <textarea id="dtDictamen" rows="3" placeholder="Ej: Excursión de 15 min a 8.4°C; estabilidad del fabricante avala uso normal..."></textarea>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-secondary" onclick="document.getElementById('dlgCuarentenaDT').close()">Cancelar</button>
+      <button class="btn btn-primary" onclick="ejecutarResolucionCuarentenaDT()">Firmar y Aplicar</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgUsuario">
+    <div class="dlg-head">
+      <strong id="dlgUsrTitulo">Usuario del Sistema</strong>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('dlgUsuario').close()">✕</button>
+    </div>
+    <div class="dlg-body">
+      <input type="hidden" id="usrId" />
+      <div class="form-group"><label>Usuario de ingreso *</label><input type="text" id="usrLogin" /></div>
+      <div class="form-group"><label>Nombre y Apellido *</label><input type="text" id="usrNombre" /></div>
+      <div class="form-group">
+        <label>Rol *</label>
+        <select id="usrRol">
+          <option value="AUXILIAR_FARMACIA">Auxiliar de Farmacia</option>
+          <option value="RESPONSABLE_DEPOSITO">Responsable de Depósito</option>
+          <option value="DIRECTOR_TECNICO">Director Técnico (Admin Total)</option>
+        </select>
+      </div>
+      <div class="form-group"><label id="lblUsrPass">Contraseña *</label><input type="password" id="usrPass" /></div>
+      <div class="form-group">
+        <label>Estado</label>
+        <select id="usrActivo">
+          <option value="true">Activo</option>
+          <option value="false">Desactivado</option>
+        </select>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-secondary" onclick="document.getElementById('dlgUsuario').close()">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarUsuarioForm()">Guardar Usuario</button>
+    </div>
+  </dialog>
+
+  <dialog id="dlgPassPropia">
+    <div class="dlg-head">
+      <strong>Cambiar Mi Contraseña</strong>
+      <button class="btn btn-secondary btn-sm" onclick="document.getElementById('dlgPassPropia').close()">✕</button>
+    </div>
+    <div class="dlg-body">
+      <div class="form-group"><label>Contraseña actual</label><input type="password" id="passAct" /></div>
+      <div class="form-group"><label>Nueva contraseña (mín. 6 caracteres)</label><input type="password" id="passNue" /></div>
+    </div>
+    <div class="dlg-foot">
+      <button class="btn btn-secondary" onclick="document.getElementById('dlgPassPropia').close()">Cancelar</button>
+      <button class="btn btn-primary" onclick="guardarNuevaPass()">Actualizar</button>
+    </div>
+  </dialog>
+
+<script>
+  let STATE = null;
+  let ITEMS_INGRESO = [];
+  let TEXTO_PDF_REMITO = '';
+  let FILAS_SIFACO_CRUDO = [];
+  let HEADERS_SIFACO = [];
+  let NOMBRE_ARCHIVO_SIFACO = '';
+  let CHART_SPC = null;
+  let HTML5_SCANNER = null;
+
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showLoader(msg) {
+    document.getElementById('loaderMsg').textContent = msg || 'Procesando...';
+    document.getElementById('loader').style.display = 'flex';
+  }
+  function hideLoader() {
+    document.getElementById('loader').style.display = 'none';
+  }
+
+  function toast(msg, tipo = 'ok') {
+    const c = document.getElementById('toastContainer');
+    const div = document.createElement('div');
+    div.className = 'toast ' + tipo;
+    div.textContent = msg;
+    c.appendChild(div);
+    setTimeout(() => div.remove(), 4500);
+  }
+
+  function runServer(fnName, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(err => reject(new Error(err.message || String(err))))
+        [fnName](...args);
+    });
+  }
+
+  document.querySelectorAll('#navTabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#navTabs button').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  window.addEventListener('DOMContentLoaded', async () => {
+    const saved = sessionStorage.getItem('FLB_SESION');
+    if (saved) {
+      try {
+        const ses = JSON.parse(saved);
+        await cargarSistema(ses.token);
+      } catch (e) {
+        sessionStorage.removeItem('FLB_SESION');
+      }
+    }
+  });
+
+  document.getElementById('formLogin').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showLoader('Verificando credenciales...');
+    try {
+      const sesion = await runServer(
+        'iniciarSesion',
+        document.getElementById('loginUser').value,
+        document.getElementById('loginPass').value
+      );
+      sessionStorage.setItem('FLB_SESION', JSON.stringify(sesion));
+      await cargarSistema(sesion.token);
+      toast('Bienvenido/a, ' + sesion.nombre);
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  });
+
+  async function salir() {
+    const ses = JSON.parse(sessionStorage.getItem('FLB_SESION') || '{}');
+    if (ses.token) await runServer('cerrarSesion', ses.token).catch(() => {});
+    sessionStorage.removeItem('FLB_SESION');
+    location.reload();
+  }
+
+  async function cargarSistema(token) {
+    showLoader('Cargando inventario y alertas...');
+    try {
+      STATE = await runServer('obtenerEstadoSistema', token);
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('appView').style.display = 'block';
+      document.getElementById('lblUsuarioInfo').textContent = `${STATE.sesion.nombre} (${STATE.sesion.rol})`;
+      aplicarPermisosRol();
+      renderTodo();
+      if (STATE.sesion.rol === 'DIRECTOR_TECNICO') {
+        const usrs = await runServer('listarUsuarios', token);
+        renderUsuariosAdmin(usrs);
+      }
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function aplicarPermisosRol() {
+    const rol = STATE.sesion.rol;
+    document.getElementById('btnNuevoProducto').style.display = (rol === 'AUXILIAR_FARMACIA') ? 'none' : 'inline-flex';
+    document.getElementById('btnResolverCuarentenaDT').style.display = (rol === 'DIRECTOR_TECNICO') ? 'inline-flex' : 'none';
+    document.getElementById('cardUsuariosAdmin').style.display = (rol === 'DIRECTOR_TECNICO') ? 'block' : 'none';
+    document.getElementById('cardRevisionesDT').style.display = (rol === 'DIRECTOR_TECNICO') ? 'block' : 'none';
+  }
+
+  function renderTodo() {
+    renderDashboard();
+    renderCatalogo();
+    poblarSelectsOperativos();
+    renderVencimientosYCuarentena();
+    renderCadenaFrio();
+    renderReposicion();
+    renderAuditoria();
+  }
+
+  function renderDashboard() {
+    const lotes90 = STATE.lotes.filter(l => l.estado_efectivo === 'ALERTA_90_DIAS');
+    const lotesCuar = STATE.lotes.filter(l => l.estado_efectivo === 'CUARENTENA');
+    const ultTemp = STATE.temperaturas[STATE.temperaturas.length - 1];
+    const spc = STATE.analisisSpc;
+
+    let banners = '';
+    if (lotesCuar.length > 0) {
+      banners += `<div class="alert-box alert-err"><strong>🚨 ATENCIÓN:</strong> Hay <strong>${lotesCuar.length} lote(s) en CUARENTENA</strong> bloqueados para dispensa.</div>`;
+    }
+    if (ultTemp && ultTemp.estado_normativo === 'EXCURSION_TERMICA') {
+      banners += `<div class="alert-box alert-err"><strong>🌡️ EXCURSIÓN TÉRMICA DETECTADA:</strong> Última lectura fuera de rango 2–8 °C (${esc(ultTemp.temp_actual)} °C). Requiere dictamen del Director Técnico.</div>`;
+    }
+    if (spc && spc.alertas_activas && spc.alertas_activas.length > 0) {
+      banners += `<div class="alert-box alert-warn"><strong>📊 ALERTA PREVENTIVA SIX SIGMA:</strong> ${esc(spc.alertas_activas.join(' · '))}</div>`;
+    }
+    document.getElementById('bannerAlertasCriticas').innerHTML = banners;
+
+    const semaforoFrio = !ultTemp ? 'Sin lecturas' : (ultTemp.estado_normativo === 'CONFORME' ? `🟢 ${ultTemp.temp_actual} °C` : `🔴 ${ultTemp.temp_actual} °C`);
+    document.getElementById('kpiContainer').innerHTML = `
+      <div class="card">
+        <div class="kpi-title">Estado Heladera (2–8 °C)</div>
+        <div class="kpi-value">${esc(semaforoFrio)}</div>
+        <div class="kpi-sub">${ultTemp ? esc(ultTemp.fecha_hora + ' · Turno ' + ultTemp.turno) : 'Registrar primera lectura'}</div>
+      </div>
+      <div class="card">
+        <div class="kpi-title">Alertas Vencimiento (≤ 90 d)</div>
+        <div class="kpi-value" style="color:var(--warning);">${lotes90.length}</div>
+        <div class="kpi-sub">Lotes próximos a vencer</div>
+      </div>
+      <div class="card">
+        <div class="kpi-title">Reposición Droguería</div>
+        <div class="kpi-value" style="color:var(--primary);">${STATE.sugerenciasReposicion.length}</div>
+        <div class="kpi-sub">Especialidades bajo mínimo / retiro</div>
+      </div>
+      <div class="card">
+        <div class="kpi-title">Pendientes Revisión DT</div>
+        <div class="kpi-value">${STATE.revisionesPendientes.length}</div>
+        <div class="kpi-sub">Acciones de Resp. Depósito</div>
+      </div>
+    `;
+
+    const ult5Temps = STATE.temperaturas.slice(-5).reverse();
+    document.getElementById('dashFrioResumen').innerHTML = `<table><thead><tr><th>Fecha</th><th>Turno</th><th>Actual</th><th>Estado</th></tr></thead><tbody>` +
+      (ult5Temps.map(t => `<tr><td>${esc(t.fecha_hora)}</td><td>${esc(t.turno)}</td><td><strong>${esc(t.temp_actual)} °C</strong></td><td><span class="badge ${t.estado_normativo==='CONFORME'?'badge-ok':'badge-err'}">${esc(t.estado_normativo)}</span></td></tr>`).join('') || '<tr><td colspan="4">Sin registros</td></tr>') +
+      `</tbody></table>`;
+
+    const topVenc = lotes90.slice(0, 6);
+    document.getElementById('dashVencResumen').innerHTML = `<table><thead><tr><th>Ubicación</th><th>Especialidad</th><th>Lote</th><th>Días</th></tr></thead><tbody>` +
+      (topVenc.map(l => `<tr><td>${esc(l.ubicacion_texto)}</td><td>${esc(l.nombre_comercial)}</td><td>${esc(l.numero_lote)}</td><td><span class="badge badge-warn">${l.dias_restantes} d</span></td></tr>`).join('') || '<tr><td colspan="4">Sin lotes en alerta de 90 días</td></tr>') +
+      `</tbody></table>`;
+  }
+
+  function renderCatalogo() {
+    const q = document.getElementById('filtroCatalogo').value.toLowerCase().trim();
+    const cond = document.getElementById('filtroCondicion').value;
+    const puedeEditar = STATE.sesion.rol !== 'AUXILIAR_FARMACIA';
+
+    const filtrados = STATE.productos.filter(p => {
+      if (cond && p.condicion_almacenaje !== cond) return false;
+      if (!q) return true;
+      return [p.nombre_comercial, p.monodroga, p.laboratorio, p.gtin_ean13, p.codigo_sifaco, p.codigo_interno]
+        .some(v => String(v || '').toLowerCase().includes(q));
+    });
+
+    document.getElementById('tbodyCatalogo').innerHTML = filtrados.map(p => `
+      <tr>
+        <td><span class="badge ${p.condicion_almacenaje==='CADENA_FRIO'?'badge-info':'badge-ok'}">${esc(p.ubicacion_texto)}</span></td>
+        <td><strong>${esc(p.nombre_comercial)}</strong><br><small style="color:var(--muted);">${esc(p.laboratorio)} · ${esc(p.presentacion)}</small></td>
+        <td>${esc(p.monodroga)}</td>
+        <td><small>GTIN: ${esc(p.gtin_ean13 || '-')}<br>SIFACO: ${esc(p.codigo_sifaco || '-')}</small></td>
+        <td><strong>${p.stock_util}</strong> ${p.stock_cuarentena > 0 ? `<span class="badge badge-err">Cuar: ${p.stock_cuarentena}</span>` : ''}</td>
+        <td>${p.stock_minimo} / ${p.stock_optimo}</td>
+        <td>${puedeEditar ? `<button class="btn btn-secondary btn-sm" onclick='abrirModalProducto(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Editar</button>` : '-'}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="7">No se encontraron especialidades.</td></tr>';
+  }
+
+  function abrirModalProducto(prod = null) {
+    document.getElementById('prodId').value = prod ? prod.id_producto : '';
+    document.getElementById('prodNombre').value = prod ? prod.nombre_comercial : '';
+    document.getElementById('prodMonodroga').value = prod ? prod.monodroga : '';
+    document.getElementById('prodLab').value = prod ? prod.laboratorio : '';
+    document.getElementById('prodForma').value = prod ? prod.forma_farmaceutica : '';
+    document.getElementById('prodPres').value = prod ? prod.presentacion : '';
+    document.getElementById('prodCodInt').value = prod ? prod.codigo_interno : '';
+    document.getElementById('prodGtin').value = prod ? prod.gtin_ean13 : '';
+    document.getElementById('prodSifaco').value = prod ? prod.codigo_sifaco : '';
+    document.getElementById('prodCondicion').value = prod ? prod.condicion_almacenaje : 'AMBIENTE';
+    document.getElementById('prodEstante').value = prod && prod.estante_heladera ? prod.estante_heladera : '1';
+    document.getElementById('grpEstante').style.display = (prod && prod.condicion_almacenaje === 'CADENA_FRIO') ? 'block' : 'none';
+    document.getElementById('prodMin').value = prod ? prod.stock_minimo : 5;
+    document.getElementById('prodOpt').value = prod ? prod.stock_optimo : 15;
+    document.getElementById('dlgProducto').showModal();
+  }
+
+  async function guardarProductoForm() {
+    showLoader('Guardando especialidad...');
+    try {
+      STATE = await runServer('guardarProducto', STATE.sesion.token, {
+        id_producto: document.getElementById('prodId').value,
+        nombre_comercial: document.getElementById('prodNombre').value,
+        monodroga: document.getElementById('prodMonodroga').value,
+        laboratorio: document.getElementById('prodLab').value,
+        forma_farmaceutica: document.getElementById('prodForma').value,
+        presentacion: document.getElementById('prodPres').value,
+        codigo_interno: document.getElementById('prodCodInt').value,
+        gtin_ean13: document.getElementById('prodGtin').value,
+        codigo_sifaco: document.getElementById('prodSifaco').value,
+        condicion_almacenaje: document.getElementById('prodCondicion').value,
+        estante_heladera: document.getElementById('prodEstante').value,
+        stock_minimo: document.getElementById('prodMin').value,
+        stock_optimo: document.getElementById('prodOpt').value
+      });
+      document.getElementById('dlgProducto').close();
+      renderTodo();
+      toast('Especialidad guardada correctamente.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function poblarSelectsOperativos() {
+    const optsProd = STATE.productos.map(p =>
+      `<option value="${esc(p.id_producto)}">${esc(p.nombre_comercial)} (${esc(p.laboratorio)} · ${esc(p.presentacion)})</option>`
+    ).join('');
+    document.getElementById('ingSelectProducto').innerHTML = optsProd;
+
+    const lotesActivos = STATE.lotes.filter(l => l.cantidad_actual > 0 && l.estado_efectivo !== 'AGOTADO');
+    document.getElementById('bajaSelectLote').innerHTML = lotesActivos.map(l =>
+      `<option value="${esc(l.id_lote)}">${esc(l.nombre_comercial)} · Lote ${esc(l.numero_lote)} (Disp: ${l.cantidad_actual})</option>`
+    ).join('');
+  }
+
+  async function procesarPdfDrogueria(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    showLoader('Extrayendo texto del PDF de droguería...');
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let textoCompleto = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        textoCompleto += content.items.map(it => it.str).join(' ') + '\n';
+      }
+      TEXTO_PDF_REMITO = textoCompleto;
+      document.getElementById('boxConciliacionPdf').style.display = 'block';
+      document.getElementById('resumenPdfExtraido').innerHTML =
+        `<strong>PDF cargado (${esc(file.name)}):</strong> ${pdf.numPages} página(s) leídas. Al escanear cada producto verificaremos si su GTIN o nombre figura en el documento.`;
+      toast('PDF de droguería listo para conciliar.');
+    } catch (e) {
+      toast('No se pudo leer el PDF: ' + e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function parsearCodigoBarras(raw) {
+    const limpio = String(raw || '').trim().replace(/\s+/g, '');
+    const gs1Match = limpio.match(/^\(?01\)?(\d{14})\(?17\)?(\d{6})\(?10\)?([A-Za-z0-9\-]+)$/);
+    if (gs1Match) {
+      return {
+        tipo: 'GS1',
+        gtin: gs1Match[1].replace(/^0+/, ''),
+        gtin14: gs1Match[1],
+        vencimiento: gs1Match[2],
+        lote: gs1Match[3]
+      };
+    }
+    return { tipo: 'EAN13', gtin: limpio };
+  }
+
+  function procesarCodigoEscaneado() {
+    const raw = document.getElementById('inputEscaneo').value;
+    if (!raw) return;
+    const parsed = parsearCodigoBarras(raw);
+    const prod = STATE.productos.find(p =>
+      p.gtin_ean13 === parsed.gtin || p.gtin_ean13 === parsed.gtin14 || p.codigo_interno === parsed.gtin
+    );
+
+    if (!prod) {
+      toast('Código no encontrado en el vademécum: ' + parsed.gtin, 'warn');
+      return;
+    }
+
+    document.getElementById('ingSelectProducto').value = prod.id_producto;
+    if (parsed.tipo === 'GS1') {
+      document.getElementById('ingLote').value = parsed.lote;
+      document.getElementById('ingVencimiento').value = parsed.vencimiento;
+      document.getElementById('ingCantidad').value = 1;
+      agregarItemIngreso();
+      toast('GS1 capturado automáticamente: ' + prod.nombre_comercial);
+    } else {
+      document.getElementById('ingLote').focus();
+      toast('EAN-13 identificado: ' + prod.nombre_comercial + '. Completá lote y vencimiento.');
+    }
+    document.getElementById('inputEscaneo').value = '';
+  }
+
+  function toggleCamara() {
+    const div = document.getElementById('readerCamara');
+    if (div.style.display === 'block') {
+      if (HTML5_SCANNER) HTML5_SCANNER.stop().catch(() => {});
+      div.style.display = 'none';
+      return;
+    }
+    div.style.display = 'block';
+    HTML5_SCANNER = new Html5Qrcode('readerCamara');
+    HTML5_SCANNER.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: 220 },
+      (decodedText) => {
+        document.getElementById('inputEscaneo').value = decodedText;
+        procesarCodigoEscaneado();
+      }
+    ).catch(err => toast('No se pudo abrir la cámara: ' + err, 'err'));
+  }
+
+  function agregarItemIngreso() {
+    const idProd = document.getElementById('ingSelectProducto').value;
+    const lote = document.getElementById('ingLote').value.trim().toUpperCase();
+    const venc = document.getElementById('ingVencimiento').value.trim();
+    const cant = Number(document.getElementById('ingCantidad').value) || 0;
+    const prod = STATE.productos.find(p => p.id_producto === idProd);
+
+    if (!prod || !lote || !venc || cant <= 0) {
+      toast('Completá producto, lote, vencimiento y cantidad.', 'warn');
+      return;
+    }
+
+    if (TEXTO_PDF_REMITO) {
+      const estaEnPdf = (prod.gtin_ean13 && TEXTO_PDF_REMITO.includes(prod.gtin_ean13)) ||
+        TEXTO_PDF_REMITO.toLowerCase().includes(prod.nombre_comercial.toLowerCase().split(' ')[0]);
+      if (!estaEnPdf) {
+        toast('⚠️ Alerta de conciliación: este producto no aparece en el PDF cargado.', 'warn');
+      }
+    }
+
+    const existente = ITEMS_INGRESO.find(i => i.id_producto === idProd && i.numero_lote === lote && i.fecha_vencimiento === venc);
+    if (existente) {
+      existente.cantidad += cant;
+    } else {
+      ITEMS_INGRESO.push({
+        id_producto: idProd,
+        nombre_comercial: prod.nombre_comercial,
+        ubicacion_texto: prod.ubicacion_texto,
+        numero_lote: lote,
+        fecha_vencimiento: venc,
+        cantidad: cant
+      });
+    }
+    renderTablaIngreso();
+  }
+
+  function renderTablaIngreso() {
+    document.getElementById('tbodyIngresoItems').innerHTML = ITEMS_INGRESO.map((it, idx) => `
+      <tr>
+        <td><strong>${esc(it.nombre_comercial)}</strong></td>
+        <td>${esc(it.numero_lote)}</td>
+        <td>${esc(it.fecha_vencimiento)}</td>
+        <td><strong>${it.cantidad}</strong></td>
+        <td>${esc(it.ubicacion_texto)}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="ITEMS_INGRESO.splice(${idx},1);renderTablaIngreso();">✕</button></td>
+      </tr>
+    `).join('') || '<tr><td colspan="6">Escaneá o agregá cajas recibidas.</td></tr>';
+  }
+
+  async function confirmarIngreso() {
+    showLoader('Registrando ingreso y generando guía de estibaje...');
+    try {
+      STATE = await runServer('registrarIngresoMercaderia', STATE.sesion.token, {
+        comprobante: document.getElementById('ingComprobante').value,
+        conciliacion_pdf: Boolean(TEXTO_PDF_REMITO),
+        items: ITEMS_INGRESO
+      });
+      const guia = STATE.guiaEstibaje || [];
+      document.getElementById('cardGuiaEstibaje').style.display = 'block';
+      document.getElementById('tbodyGuiaEstibaje').innerHTML = guia.map(g => `
+        <tr>
+          <td><strong>${esc(g.ubicacion_texto)}</strong></td>
+          <td>${esc(g.nombre_comercial)} (${esc(g.presentacion)})</td>
+          <td>${esc(g.numero_lote)} · Vto: ${esc(g.fecha_vencimiento)}</td>
+          <td><strong>${g.cantidad} u.</strong></td>
+        </tr>
+      `).join('');
+      ITEMS_INGRESO = [];
+      renderTablaIngreso();
+      renderTodo();
+      toast('Ingreso confirmado y stock actualizado.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function leerArchivoSifaco(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    NOMBRE_ARCHIVO_SIFACO = file.name;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      if (!json.length) {
+        toast('El archivo está vacío.', 'err');
+        return;
+      }
+      FILAS_SIFACO_CRUDO = json;
+      HEADERS_SIFACO = Object.keys(json[0]);
+      const opts = HEADERS_SIFACO.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('');
+      ['mapColCodigo', 'mapColDesc', 'mapColCant', 'mapColComp'].forEach(id => {
+        document.getElementById(id).innerHTML = '<option value="">(Ninguna)</option>' + opts;
+      });
+      HEADERS_SIFACO.forEach(h => {
+        const low = h.toLowerCase();
+        if (low.includes('cod') || low.includes('ean') || low.includes('gtin')) document.getElementById('mapColCodigo').value = h;
+        if (low.includes('desc') || low.includes('prod') || low.includes('nombre')) document.getElementById('mapColDesc').value = h;
+        if (low.includes('cant') || low.includes('unid')) document.getElementById('mapColCant').value = h;
+        if (low.includes('comp') || low.includes('fact') || low.includes('ticket')) document.getElementById('mapColComp').value = h;
+      });
+      document.getElementById('mapeoSifacoBox').style.display = 'block';
+      toast(`Archivo cargado (${json.length} filas). Verificá el mapeo de columnas.`);
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  async function confirmarImportacionSifaco() {
+    const colCod = document.getElementById('mapColCodigo').value;
+    const colDesc = document.getElementById('mapColDesc').value;
+    const colCant = document.getElementById('mapColCant').value;
+    const colComp = document.getElementById('mapColComp').value;
+    if (!colCod || !colCant) {
+      toast('Seleccioná al menos las columnas de Código y Cantidad.', 'warn');
+      return;
+    }
+
+    const filasMapeadas = FILAS_SIFACO_CRUDO.map(r => ({
+      codigo: r[colCod],
+      descripcion: colDesc ? r[colDesc] : '',
+      cantidad: Number(r[colCant]) || 0,
+      comprobante: colComp ? r[colComp] : NOMBRE_ARCHIVO_SIFACO
+    })).filter(r => r.codigo && r.cantidad > 0);
+
+    showLoader('Descontando stock bajo lógica FEFO...');
+    try {
+      STATE = await runServer('procesarEgresosSifaco', STATE.sesion.token, {
+        nombre_archivo: NOMBRE_ARCHIVO_SIFACO,
+        filas: filasMapeadas
+      });
+      const res = STATE.resultadoSifaco;
+      let html = `<div class="alert-box alert-ok"><strong>Importación exitosa:</strong> ${res.unidades_descontadas} unidades descontadas por FEFO.</div>`;
+      if (res.discrepancias && res.discrepancias.length > 0) {
+        html += `<div class="alert-box alert-warn"><strong>Discrepancias detectadas (${res.discrepancias.length}):</strong><ul>` +
+          res.discrepancias.map(d => `<li>Fila ${d.fila} (${esc(d.codigo)} ${esc(d.descripcion)}): ${esc(d.motivo)}</li>`).join('') +
+          `</ul></div>`;
+      }
+      document.getElementById('resultadoSifacoBox').innerHTML = html;
+      renderTodo();
+      toast('Egresos SIFACO conciliados.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  async function confirmarBajaManual() {
+    showLoader('Registrando baja manual...');
+    try {
+      STATE = await runServer('registrarEgresoManual', STATE.sesion.token, {
+        id_lote: document.getElementById('bajaSelectLote').value,
+        tipo_baja: document.getElementById('bajaTipo').value,
+        cantidad: document.getElementById('bajaCantidad').value,
+        motivo: document.getElementById('bajaMotivo').value
+      });
+      document.getElementById('bajaMotivo').value = '';
+      renderTodo();
+      toast('Baja manual registrada correctamente.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function renderVencimientosYCuarentena() {
+    const enAlerta = STATE.lotes
+      .filter(l => l.estado_efectivo === 'ALERTA_90_DIAS' || l.estado_efectivo === 'VENCIDO')
+      .sort((a, b) => a.ubicacion_texto.localeCompare(b.ubicacion_texto, 'es'));
+
+    document.getElementById('tbodyVencimientos90').innerHTML = enAlerta.map(l => `
+      <tr>
+        <td>${esc(l.ubicacion_texto)}</td>
+        <td><strong>${esc(l.nombre_comercial)}</strong></td>
+        <td>${esc(l.numero_lote)}</td>
+        <td>${esc(l.fecha_vencimiento)} <span class="badge ${l.dias_restantes<0?'badge-err':'badge-warn'}">${l.dias_restantes} días</span></td>
+        <td><strong>${l.cantidad_actual}</strong></td>
+        <td>
+          ${l.accion_90_dias === 'EXHIBICION_PRIORITARIA' ? '<span class="badge badge-info">Exhibición Prioritaria</span> ' : ''}
+          <button class="btn btn-secondary btn-sm" onclick="accionLote90('${esc(l.id_lote)}','EXHIBICION_PRIORITARIA')">Etiqueta FEFO</button>
+          <button class="btn btn-warning btn-sm" onclick="accionLote90('${esc(l.id_lote)}','RETIRAR_DEVOLUCION')">Retirar a Cuarentena</button>
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="6">No hay lotes próximos a vencer (≤ 90 días).</td></tr>';
+
+    const enCuar = STATE.lotes.filter(l => l.estado_efectivo === 'CUARENTENA');
+    const esDT = STATE.sesion.rol === 'DIRECTOR_TECNICO';
+    document.getElementById('tbodyCuarentena').innerHTML = enCuar.map(l => `
+      <tr>
+        <td>${esDT ? `<input type="checkbox" class="chk-cuar" value="${esc(l.id_lote)}" />` : '-'}</td>
+        <td><strong>${esc(l.nombre_comercial)}</strong></td>
+        <td>${esc(l.numero_lote)}</td>
+        <td>${esc(l.fecha_vencimiento)}</td>
+        <td><strong>${l.cantidad_actual}</strong></td>
+        <td>${esc(l.motivo_cuarentena)}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="6">No hay lotes en cuarentena actualmente.</td></tr>';
+  }
+
+  async function accionLote90(idLote, accion) {
+    showLoader('Actualizando estado del lote...');
+    try {
+      STATE = await runServer('gestionarLoteAlerta90', STATE.sesion.token, idLote, accion);
+      renderTodo();
+      toast('Estado de lote actualizado.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function abrirModalCuarentenaDT() {
+    const sel = Array.from(document.querySelectorAll('.chk-cuar:checked')).map(c => c.value);
+    if (!sel.length) {
+      toast('Seleccioná al menos un lote en cuarentena.', 'warn');
+      return;
+    }
+    document.getElementById('lblCantLotesCuarentena').textContent = sel.length;
+    document.getElementById('dtDictamen').value = '';
+    document.getElementById('dlgCuarentenaDT').showModal();
+  }
+
+  async function ejecutarResolucionCuarentenaDT() {
+    const sel = Array.from(document.querySelectorAll('.chk-cuar:checked')).map(c => c.value);
+    showLoader('Aplicando dictamen técnico del DT...');
+    try {
+      STATE = await runServer('resolverCuarentenaDT', STATE.sesion.token, {
+        ids_lotes: sel,
+        decision: document.getElementById('dtDecision').value,
+        dictamen: document.getElementById('dtDictamen').value
+      });
+      document.getElementById('dlgCuarentenaDT').close();
+      renderTodo();
+      toast('Dictamen técnico registrado.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  async function guardarLecturaFrio() {
+    showLoader('Guardando lectura térmica y evaluando reglas SPC...');
+    try {
+      STATE = await runServer('registrarTemperatura', STATE.sesion.token, {
+        turno: document.getElementById('frioTurno').value,
+        temp_actual: document.getElementById('frioActual').value,
+        temp_min: document.getElementById('frioMin').value,
+        temp_max: document.getElementById('frioMax').value,
+        humedad_relativa: document.getElementById('frioHum').value,
+        observaciones: document.getElementById('frioObs').value
+      });
+      ['frioActual', 'frioMin', 'frioMax', 'frioHum', 'frioObs'].forEach(id => document.getElementById(id).value = '');
+      renderTodo();
+      toast('Lectura térmica registrada.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function renderCadenaFrio() {
+    const spc = STATE.analisisSpc;
+    const avisoMuestras = !spc.suficientes_muestras
+      ? `<div class="alert-box alert-info" style="margin-bottom:8px;">Muestras actuales: <strong>${spc.n}</strong>. Se requieren al menos ${spc.minimo_requerido} lecturas para estabilizar límites ±3σ y calcular Cp/Cpk.</div>`
+      : '';
+
+    document.getElementById('kpiSpcBox').innerHTML = avisoMuestras + `
+      <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.88rem;">
+        <span><strong>Media (X̄):</strong> ${spc.media} °C</span>
+        <span><strong>Sigma (σ):</strong> ${spc.sigma}</span>
+        <span><strong>LCI / LCS (±3σ):</strong> ${spc.lci} / ${spc.lcs} °C</span>
+        <span><strong>Cp:</strong> ${spc.cp ?? 'N/D'}</span>
+        <span><strong>Cpk:</strong> ${spc.cpk ?? 'N/D'}</span>
+      </div>
+    `;
+
+    const ult30 = STATE.temperaturas.slice(-30);
+    document.getElementById('tbodyTemperaturas').innerHTML = ult30.slice().reverse().map(t => `
+      <tr>
+        <td>${esc(t.fecha_hora)}</td>
+        <td>${esc(t.turno)}</td>
+        <td><strong>${esc(t.temp_actual)} °C</strong></td>
+        <td>${esc(t.temp_min)} / ${esc(t.temp_max)} °C</td>
+        <td>${esc(t.humedad_relativa)}%</td>
+        <td><span class="badge ${t.estado_normativo==='CONFORME'?'badge-ok':'badge-err'}">${esc(t.estado_normativo)}</span></td>
+        <td>${esc(t.reglas_spc || 'Sin desvíos SPC')}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="7">Sin lecturas registradas.</td></tr>';
+
+    const ctx = document.getElementById('chartSpc');
+    if (CHART_SPC) CHART_SPC.destroy();
+    const labels = ult30.map(t => String(t.fecha_hora).slice(5, 16));
+    const datosTemp = ult30.map(t => Number(t.temp_actual));
+    CHART_SPC = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Temp. Actual (°C)', data: datosTemp, borderColor: '#0f766e', backgroundColor: '#0f766e', tension: 0.2, pointRadius: 4 },
+          { label: 'LSE Normativo (8°C)', data: labels.map(() => 8), borderColor: '#dc2626', borderDash: [6, 4], pointRadius: 0 },
+          { label: 'LIE Normativo (2°C)', data: labels.map(() => 2), borderColor: '#dc2626', borderDash: [6, 4], pointRadius: 0 },
+          { label: 'Media X̄', data: labels.map(() => spc.media), borderColor: '#0284c7', borderDash: [3, 3], pointRadius: 0 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 11 } } }
+    });
+  }
+
+  function renderReposicion() {
+    document.getElementById('tbodyReposicion').innerHTML = STATE.sugerenciasReposicion.map((s, idx) => `
+      <tr>
+        <td><input type="checkbox" class="chk-ped" data-idx="${idx}" checked /></td>
+        <td>${esc(s.gtin_ean13 || s.codigo_interno || s.id_producto)}</td>
+        <td><strong>${esc(s.nombre_comercial)}</strong><br><small>${esc(s.laboratorio)} · ${esc(s.presentacion)}</small></td>
+        <td><strong>${s.stock_util}</strong> / ${s.stock_minimo} / ${s.stock_optimo}</td>
+        <td><span class="badge badge-warn">${esc(s.motivo)}</span></td>
+        <td><input type="number" id="pedCant_${idx}" value="${s.cantidad_sugerida}" min="1" style="width:85px;" /></td>
+      </tr>
+    `).join('') || '<tr><td colspan="6">Todo el stock útil está por encima del mínimo.</td></tr>';
+  }
+
+  function obtenerSeleccionPedido() {
+    const res = [];
+    document.querySelectorAll('.chk-ped:checked').forEach(chk => {
+      const idx = Number(chk.dataset.idx);
+      const item = STATE.sugerenciasReposicion[idx];
+      const cant = Number(document.getElementById('pedCant_' + idx).value) || item.cantidad_sugerida;
+      res.push({ ...item, cantidad_pedida: cant });
+    });
+    return res;
+  }
+
+  function copiarPedidoPortapapeles() {
+    const sel = obtenerSeleccionPedido();
+    if (!sel.length) return toast('No hay ítems seleccionados.', 'warn');
+    const texto = sel.map(i => `${i.gtin_ean13 || i.codigo_interno}\t${i.cantidad_pedida}\t${i.nombre_comercial}`).join('\n');
+    navigator.clipboard.writeText(texto);
+    toast('Listado copiado (Código + Cantidad) listo para pegar.');
+  }
+
+  function exportarPedidoCsv() {
+    const sel = obtenerSeleccionPedido();
+    if (!sel.length) return toast('No hay ítems seleccionados.', 'warn');
+    const csv = 'Codigo,Cantidad,Nombre_Comercial,Laboratorio\n' +
+      sel.map(i => `"${i.gtin_ean13 || i.codigo_interno}",${i.cantidad_pedida},"${i.nombre_comercial}","${i.laboratorio}"`).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Pedido_Drogueria_Las_Boticarias.csv';
+    a.click();
+  }
+
+  async function marcarPedidoEnviado() {
+    const sel = obtenerSeleccionPedido();
+    if (!sel.length) return toast('Seleccioná al menos un ítem.', 'warn');
+    showLoader('Registrando pedido enviado...');
+    try {
+      STATE = await runServer('registrarPedidoDrogueria', STATE.sesion.token, sel);
+      toast('Pedido marcado como ENVIADO.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function renderAuditoria() {
+    document.getElementById('tbodyRevisionesDT').innerHTML = STATE.revisionesPendientes.map(r => `
+      <tr>
+        <td>${esc(r.fecha_hora)}</td>
+        <td>${esc(r.modulo)}</td>
+        <td>${esc(r.accion)}</td>
+        <td><small>${esc(r.detalle_json)}</small></td>
+        <td><button class="btn btn-primary btn-sm" onclick="aprobarRev('${esc(r.id_log)}')">Visar DT</button></td>
+      </tr>
+    `).join('') || '<tr><td colspan="5">Sin acciones pendientes de revisión.</td></tr>';
+
+    document.getElementById('tbodyAuditoria').innerHTML = STATE.auditoriaReciente.map(a => `
+      <tr>
+        <td>${esc(a.fecha_hora)}</td>
+        <td>${esc(a.id_usuario)} (${esc(a.rol)})</td>
+        <td>${esc(a.modulo)}</td>
+        <td>${esc(a.accion)}</td>
+        <td><small>${esc(a.detalle_json)}</small></td>
+      </tr>
+    `).join('');
+  }
+
+  async function aprobarRev(idLog) {
+    showLoader('Visando registro...');
+    try {
+      STATE = await runServer('aprobarRevisionAuditoria', STATE.sesion.token, idLog);
+      renderTodo();
+      toast('Registro visado por el Director Técnico.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function renderUsuariosAdmin(lista) {
+    document.getElementById('tbodyUsuarios').innerHTML = lista.map(u => `
+      <tr>
+        <td><strong>${esc(u.usuario)}</strong></td>
+        <td>${esc(u.nombre)}</td>
+        <td>${esc(u.rol)}</td>
+        <td><span class="badge ${u.activo?'badge-ok':'badge-err'}">${u.activo?'Activo':'Inactivo'}</span></td>
+        <td><button class="btn btn-secondary btn-sm" onclick='abrirModalUsuario(${JSON.stringify(u).replace(/'/g, "&#39;")})'>Editar</button></td>
+      </tr>
+    `).join('');
+  }
+
+  function abrirModalUsuario(u = null) {
+    document.getElementById('usrId').value = u ? u.id_usuario : '';
+    document.getElementById('usrLogin').value = u ? u.usuario : '';
+    document.getElementById('usrLogin').disabled = Boolean(u);
+    document.getElementById('usrNombre').value = u ? u.nombre : '';
+    document.getElementById('usrRol').value = u ? u.rol : 'AUXILIAR_FARMACIA';
+    document.getElementById('usrPass').value = '';
+    document.getElementById('lblUsrPass').textContent = u ? 'Nueva contraseña (dejar vacío para no cambiar)' : 'Contraseña *';
+    document.getElementById('usrActivo').value = u ? String(u.activo) : 'true';
+    document.getElementById('dlgUsuario').showModal();
+  }
+
+  async function guardarUsuarioForm() {
+    showLoader('Guardando usuario...');
+    try {
+      const id = document.getElementById('usrId').value;
+      const lista = await runServer('guardarUsuarioAdmin', STATE.sesion.token, {
+        id_usuario: id,
+        usuario: document.getElementById('usrLogin').value,
+        nombre: document.getElementById('usrNombre').value,
+        rol: document.getElementById('usrRol').value,
+        password: document.getElementById('usrPass').value,
+        reset_password: id ? document.getElementById('usrPass').value : '',
+        activo: document.getElementById('usrActivo').value === 'true'
+      });
+      document.getElementById('dlgUsuario').close();
+      renderUsuariosAdmin(lista);
+      toast('Usuario guardado.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+
+  function abrirModalPass() {
+    document.getElementById('passAct').value = '';
+    document.getElementById('passNue').value = '';
+    document.getElementById('dlgPassPropia').showModal();
+  }
+
+  async function guardarNuevaPass() {
+    showLoader('Actualizando contraseña...');
+    try {
+      await runServer(
+        'cambiarPasswordPropia',
+        STATE.sesion.token,
+        document.getElementById('passAct').value,
+        document.getElementById('passNue').value
+      );
+      document.getElementById('dlgPassPropia').close();
+      toast('Contraseña actualizada correctamente.');
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      hideLoader();
+    }
+  }
+</script>
+</body>
+</html>
