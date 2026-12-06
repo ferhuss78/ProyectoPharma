@@ -1,0 +1,12 @@
+FARMACIA LAS BOTICARIAS - SISTEMA DE GESTIÓN FEFO, TRAZABILIDAD Y CADENA DE FRÍO
+===============================================================================
+
+Contenido del paquete ZIP:
+1. Code.gs    -> Código del servidor Google Apps Script (incluye configurarInicial()).
+2. Index.html -> Interfaz web completa (HTML + CSS + JS) lista para pegar en el archivo "Index".
+
+Pasos rápidos de instalación en script.google.com:
+1. Pegar el contenido de Code.gs en el editor de Google Apps Script.
+2. Crear un archivo HTML (+ -> HTML) llamado exactamente "Index" y pegar el contenido de Index.html.
+3. Seleccionar la función configurarInicial en la barra superior y hacer clic en Ejecutar (aceptar permisos).
+4. Implementar -> Nueva implementación -> Aplicación web (Ejecutar como: Yo; Acceso: Cualquier usuario).
